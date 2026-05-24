@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Biratnagar Inventory System</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+</head>
+<body class="bg-gray-50 text-gray-800">
+  <div class="max-w-6xl mx-auto p-4">
+    <h1 class="text-2xl font-bold mb-1">Biratnagar Inventory (Rs.)</h1>
+    <p class="text-sm text-gray-600 mb-4">Simple stock system for Kirana, Hardware, Clothes, and small dealers.</p>
+
+    <div class="grid grid-cols-2 md:grid-cols-6 gap-2 mb-4" id="tabs"></div>
+
+    <section id="dashboard" class="page"></section>
+    <section id="products" class="page hidden"></section>
+    <section id="stock" class="page hidden"></section>
+    <section id="sales" class="page hidden"></section>
+    <section id="reports" class="page hidden"></section>
+  </div>
+
+<script>
+const API = '/api';
+const tabs = [
+  ['dashboard','Dashboard'],['products','Products'],['stock','Stock'],['sales','Sales'],['reports','Reports']
+];
+const tabEl = document.getElementById('tabs');
+
+tabs.forEach(([id,name])=>{
+  const b=document.createElement('button');
+  b.className='bg-white border rounded p-3 text-sm font-semibold'; b.textContent=name;
+  b.onclick=()=>show(id); tabEl.appendChild(b);
+});
+function show(id){document.querySelectorAll('.page').forEach(p=>p.classList.add('hidden'));document.getElementById(id).classList.remove('hidden');if(id==='dashboard')loadDashboard();if(id==='products')loadProducts();if(id==='sales')loadSales();if(id==='reports')loadReport();if(id==='stock')loadStock();}
+
+async function j(url,opts={}){const r=await fetch(url,{headers:{'Content-Type':'application/json'},...opts});const d=await r.json();if(!r.ok)throw new Error(d.error||'Error');return d;}
+
+async function loadDashboard(){
+ const d=await j(`${API}/dashboard`);
+ document.getElementById('dashboard').innerHTML=`<div class='grid md:grid-cols-4 gap-3'>
+ <div class='bg-white p-4 rounded border'><p>Total Products</p><h2 class='text-xl font-bold'>${d.total_products}</h2></div>
+ <div class='bg-white p-4 rounded border'><p>Stock Value</p><h2 class='text-xl font-bold'>Rs. ${Number(d.stock_value).toFixed(2)}</h2></div>
+ <div class='bg-white p-4 rounded border'><p>Today's Sales</p><h2 class='text-xl font-bold'>Rs. ${Number(d.today_sales).toFixed(2)}</h2></div>
+ <div class='bg-white p-4 rounded border'><p>Low Stock</p><h2 class='text-xl font-bold'>${d.low_stock.length}</h2></div></div>
+ <div class='mt-4 bg-white border rounded p-3'><h3 class='font-bold mb-2'>Low Stock Items</h3>${d.low_stock.map(x=>`<div>${x.name} - ${x.quantity}</div>`).join('')||'No low stock'}</div>`;
+}
+
+async function loadProducts(){
+  const el=document.getElementById('products');
+  const list=await j(`${API}/products?search=${encodeURIComponent(document.getElementById('search')?.value||'')}&category=${encodeURIComponent(document.getElementById('filterCat')?.value||'All')}`);
+  el.innerHTML=`<div class='bg-white border rounded p-3 mb-3'>
+  <div class='grid md:grid-cols-6 gap-2'>
+  <input id='pname' placeholder='Product Name' class='border rounded p-2'><select id='pcat' class='border rounded p-2'><option>Kirana</option><option>Hardware</option><option>Clothes</option><option>Other</option></select>
+  <input id='bp' type='number' placeholder='Buy Price' class='border rounded p-2'><input id='sp' type='number' placeholder='Sell Price' class='border rounded p-2'><input id='qty' type='number' placeholder='Qty' class='border rounded p-2'><input id='sup' placeholder='Supplier' class='border rounded p-2'>
+  </div><button onclick='addProduct()' class='mt-2 bg-blue-600 text-white px-4 py-2 rounded'>Add Product</button></div>
+  <div class='flex gap-2 mb-2'><input id='search' placeholder='Search name' class='border rounded p-2 w-full' oninput='loadProducts()'><select id='filterCat' class='border rounded p-2' onchange='loadProducts()'><option>All</option><option>Kirana</option><option>Hardware</option><option>Clothes</option><option>Other</option></select></div>
+  <div class='bg-white border rounded p-2 overflow-x-auto'><table class='w-full text-sm'><tr class='font-bold'><td>Name</td><td>Cat</td><td>Buy</td><td>Sell</td><td>Qty</td><td>Action</td></tr>
+  ${list.map(p=>`<tr><td>${p.name}</td><td>${p.category}</td><td>${p.buying_price}</td><td>${p.selling_price}</td><td>${p.quantity}</td><td><button onclick='delProduct(${p.id})' class='text-red-600'>Delete</button></td></tr>`).join('')}</table></div>`;
+}
+async function addProduct(){await j(`${API}/products`,{method:'POST',body:JSON.stringify({name:pname.value,category:pcat.value,buying_price:+bp.value,selling_price:+sp.value,quantity:+qty.value,supplier:sup.value})});loadProducts();}
+async function delProduct(id){if(confirm('Delete?')){await j(`${API}/products/${id}`,{method:'DELETE'});loadProducts();}}
+
+async function loadStock(){
+ const p=await j(`${API}/products`);
+ document.getElementById('stock').innerHTML=`<div class='grid md:grid-cols-2 gap-4'>
+ <div class='bg-white border rounded p-3'><h3 class='font-bold mb-2'>Add Stock (Purchase)</h3><select id='sInProd' class='border p-2 rounded w-full mb-2'>${p.map(x=>`<option value='${x.id}'>${x.name}</option>`)}</select><input id='sInQty' type='number' class='border p-2 rounded w-full mb-2' placeholder='Quantity'><button onclick='stockIn()' class='bg-green-600 text-white px-4 py-2 rounded w-full'>Add Stock</button></div>
+ <div class='bg-white border rounded p-3'><h3 class='font-bold mb-2'>Reduce Stock</h3><select id='sOutProd' class='border p-2 rounded w-full mb-2'>${p.map(x=>`<option value='${x.id}'>${x.name}</option>`)}</select><input id='sOutQty' type='number' class='border p-2 rounded w-full mb-2' placeholder='Quantity'><button onclick='stockOut()' class='bg-orange-600 text-white px-4 py-2 rounded w-full'>Reduce Stock</button></div></div>`;
+}
+async function stockIn(){await j(`${API}/stock/add`,{method:'POST',body:JSON.stringify({product_id:+sInProd.value,quantity:+sInQty.value})});alert('Stock added');loadStock();}
+async function stockOut(){await j(`${API}/stock/reduce`,{method:'POST',body:JSON.stringify({product_id:+sOutProd.value,quantity:+sOutQty.value})});alert('Stock reduced');loadStock();}
+
+async function loadSales(){
+  const p=await j(`${API}/products`); const s=await j(`${API}/sales/today`);
+  document.getElementById('sales').innerHTML=`<div class='bg-white border rounded p-3 mb-3'><h3 class='font-bold mb-2'>Record Sale</h3><div class='grid md:grid-cols-3 gap-2'><select id='saleProd' class='border p-2 rounded'>${p.map(x=>`<option value='${x.id}' data-price='${x.selling_price}'>${x.name} (Rs.${x.selling_price})</option>`)}</select><input id='saleQty' type='number' placeholder='Quantity' class='border p-2 rounded'><button onclick='saveSale()' class='bg-blue-600 text-white px-4 py-2 rounded'>Save Sale</button></div></div>
+  <div class='bg-white border rounded p-3'><h3 class='font-bold mb-2'>Today Sales History</h3>${s.map(x=>`<div class='border-b py-1'>${x.product_name} - ${x.quantity} pcs - Rs.${x.total_price}</div>`).join('')||'No sales today'}</div>`;
+}
+async function saveSale(){const sale=await j(`${API}/sales`,{method:'POST',body:JSON.stringify({product_id:+saleProd.value,quantity:+saleQty.value})});alert(`Sale saved. Total Rs.${sale.total}`);loadSales();}
+
+async function loadReport(){
+  const d=await j(`${API}/reports/daily`);
+  document.getElementById('reports').innerHTML=`<div class='bg-white border rounded p-3'><h3 class='font-bold mb-2'>Daily Report (${d.date})</h3><p>Total Sales: <b>Rs. ${Number(d.sales).toFixed(2)}</b></p><p>Estimated Profit: <b>Rs. ${Number(d.profit).toFixed(2)}</b></p><h4 class='font-semibold mt-3'>Low Stock List</h4>${d.low_stock.map(x=>`<div>${x.name} - ${x.quantity}</div>`).join('')||'No low stock'}</div>`;
+}
+
+show('dashboard');
+</script>
+</body>
+</html>
